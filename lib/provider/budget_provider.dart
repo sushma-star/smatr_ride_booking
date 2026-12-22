@@ -1,92 +1,93 @@
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../models/ride_type.dart';
 import '../models/trip_model.dart';
+import '../services/storage_service.dart';
+import 'trip_provider.dart';
 
- class BudgetState {
+class BudgetState {
   final Map<RideType, double> limits;
   final Map<RideType, double> spent;
-  final bool isLimitExceeded;
+
   const BudgetState({
     required this.limits,
     required this.spent,
-    this.isLimitExceeded = false,
-
   });
 
-   double get totalSpent => spent.values.fold(0.0, (a, b) => a + b);
+  double get totalSpent => spent.values.fold(0.0, (a, b) => a + b);
 
-   double get totalLimit => limits.values.fold(0.0, (a, b) => a + b);
+  double get totalLimit => limits.values.fold(0.0, (a, b) => a + b);
+
+  double get totalRemaining => totalLimit - totalSpent;
+
+  double get overallUsagePercent =>
+      totalLimit <= 0 ? 0 : (totalSpent / totalLimit).clamp(0.0, 1.5);
+
+  bool get isLimitExceeded =>
+      totalSpent > totalLimit ||
+      RideType.values.any((t) => isLimitExceededFor(t));
+
   bool isLimitExceededFor(RideType type) {
     final spentAmount = spent[type] ?? 0;
     final limit = limits[type] ?? 0;
-    return spentAmount >= limit;
+    return limit > 0 && spentAmount >= limit;
   }
 
-
-   double remainingFor(RideType type) {
-    final limit = limits[type] ?? 0;
-    final used = spent[type] ?? 0;
-    return limit - used;
+  bool isNearLimitFor(RideType type) {
+    final ratio = usagePercent(type);
+    return ratio >= 0.8 && ratio < 1.0;
   }
 
-   double usagePercent(RideType type) {
-    final limit = limits[type] ?? 0;
-    if (limit == 0) return 0;
-    return (spent[type] ?? 0) / limit;
+  double spentFor(RideType type) => spent[type] ?? 0;
+
+  double limitFor(RideType type) => limits[type] ?? 0;
+
+  double remainingFor(RideType type) => limitFor(type) - spentFor(type);
+
+  double usagePercent(RideType type) {
+    final limit = limitFor(type);
+    if (limit <= 0) return 0;
+    return (spentFor(type) / limit).clamp(0.0, 1.5);
   }
 }
 
- class BudgetNotifier extends StateNotifier<BudgetState> {
-  BudgetNotifier()
-      : super(
-    BudgetState(
-      limits: {
-        RideType.mini: 5000,
-        RideType.sedan: 8000,
-        RideType.auto: 3000,
-        RideType.bike: 2000,
-      },
-      spent: {},
-    ),
-  );
+final budgetLimitsProvider =
+    NotifierProvider<BudgetLimitsNotifier, Map<RideType, double>>(
+  BudgetLimitsNotifier.new,
+);
 
-   void addExpense(RideType type, double amount) {
-    final current = state.spent[type] ?? 0;
-    state = BudgetState(
-      limits: state.limits,
-      spent: {...state.spent, type: current + amount},
-    );
+class BudgetLimitsNotifier extends Notifier<Map<RideType, double>> {
+  @override
+  Map<RideType, double> build() {
+    return StorageService.loadBudgetLimits();
   }
 
-   void updateFromTrips(List<Trip> trips) {
-    final now = DateTime.now();
-    Map<RideType, double> newSpent = {};
+  Future<void> setLimit(RideType type, double newLimit) async {
+    final sanitized = newLimit.clamp(0.0, 1000000.0).toDouble();
+    final updated = {...state, type: sanitized};
+    state = updated;
+    await StorageService.saveBudgetLimits(updated);
+  }
 
-    for (var t in trips) {
-      if (t.dateTime.month == now.month && t.dateTime.year == now.year) {
-        newSpent[t.rideType] = (newSpent[t.rideType] ?? 0) + t.fare;
-      }
+  Future<void> setAllLimits(Map<RideType, double> newLimits) async {
+    state = Map<RideType, double>.from(newLimits);
+    await StorageService.saveBudgetLimits(state);
+  }
+}
+
+/// Reactive monthly budget computed directly from trips (never drifts!).
+final budgetProvider = Provider<BudgetState>((ref) {
+  final limits = ref.watch(budgetLimitsProvider);
+  final trips = ref.watch(tripProvider);
+  final now = DateTime.now();
+
+  final spent = <RideType, double>{};
+  for (final t in trips) {
+    if (t.status == RideStatus.cancelled) continue;
+    if (t.dateTime.year == now.year && t.dateTime.month == now.month) {
+      spent[t.rideType] = (spent[t.rideType] ?? 0) + t.fare;
     }
-
-    state = BudgetState(
-      limits: state.limits,
-      spent: newSpent,
-    );
   }
-  bool isLimitExceededFor(RideType type) =>
-      (state.spent[type] ?? 0) > (state.limits[type] ?? 0);
 
-   double calculateMonthlySpend(List<Trip> trips) {
-    final now = DateTime.now();
-    return trips
-        .where((t) => t.dateTime.month == now.month && t.dateTime.year == now.year)
-        .fold(0.0, (sum, t) => sum + t.fare);
-  }
-}
-
- final budgetProvider =
-StateNotifierProvider<BudgetNotifier, BudgetState>((ref) {
-  return BudgetNotifier();
+  return BudgetState(limits: limits, spent: spent);
 });
-

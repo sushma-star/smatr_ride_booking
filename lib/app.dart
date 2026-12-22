@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:smart_ridebooking/provider/theme_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'core/theme.dart';
-import 'features/dashboard/dashboard_screen.dart';
- import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'features/home/home_shell.dart';
+import 'provider/theme_provider.dart';
+
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
 class MyApp extends ConsumerWidget {
   const MyApp({super.key});
 
@@ -17,9 +20,8 @@ class MyApp extends ConsumerWidget {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: mode,
-      home: const DashboardScreen(),
+      home: const HomeShell(),
       navigatorKey: navigatorKey,
     );
   }
 }
-

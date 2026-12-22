@@ -1,9 +1,11 @@
 import 'package:smart_ridebooking/models/trip_model.dart';
 import 'package:smart_ridebooking/services/ride_simulator.dart';
 
-class FakeRideSimulator implements RideSimulator {
+class FakeRideSimulator extends RideSimulator {
+  FakeRideSimulator() : super(stepDuration: Duration.zero);
+
   @override
-  Future<void> simulate(Trip trip, void Function(Trip) callback) async {
-     callback(trip.copyWith(status: trip.status));
+  void simulate(Trip trip, void Function(Trip updated) onUpdate) {
+    onUpdate(trip);
   }
 }

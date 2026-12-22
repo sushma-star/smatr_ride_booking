@@ -1,44 +1,49 @@
 import 'package:flutter/material.dart';
 import '../models/trip_model.dart';
+
 class RideStatusChip extends StatelessWidget {
   final RideStatus status;
-  const RideStatusChip({super.key, required this.status});
+  final bool compact;
+
+  const RideStatusChip({
+    super.key,
+    required this.status,
+    this.compact = false,
+  });
 
   @override
   Widget build(BuildContext context) {
-     final Map<RideStatus, Color> statusColors = {
-      RideStatus.completed: Colors.green,
-      RideStatus.started: Colors.blue,
-      RideStatus.driverAssigned: Colors.orange,
-    };
-
-
-    final Map<RideStatus, IconData> statusIcons = {
-      RideStatus.completed: Icons.check_circle,
-      RideStatus.started: Icons.play_circle_fill,
-      RideStatus.driverAssigned: Icons.person_pin_circle,
-    };
-
-    final color = statusColors[status] ?? Colors.grey;
-    final icon = statusIcons[status] ?? Icons.help_outline;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final color = status.color;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 8 : 10,
+        vertical: compact ? 4 : 5,
+      ),
       decoration: BoxDecoration(
-        color: color ,
-        borderRadius: BorderRadius.circular(10),
+        color: color.withValues(alpha: isDark ? 0.22 : 0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: color.withValues(alpha: isDark ? 0.45 : 0.3),
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: Colors.white),
-          const SizedBox(width: 6),
+          Icon(
+            status.icon,
+            size: compact ? 12 : 13,
+            color: color,
+          ),
+          const SizedBox(width: 5),
           Text(
-            status.name,
+            compact ? status.shortLabel : status.label,
             style: TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
+              color: isDark ? color.withValues(alpha: 0.95) : color,
+              fontWeight: FontWeight.w700,
+              fontSize: compact ? 11 : 12,
+              letterSpacing: 0.1,
             ),
           ),
         ],
@@ -46,5 +51,3 @@ class RideStatusChip extends StatelessWidget {
     );
   }
 }
-
-

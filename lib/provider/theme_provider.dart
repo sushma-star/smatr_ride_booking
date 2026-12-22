@@ -1,20 +1,42 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../services/storage_service.dart';
 
-final themeProvider =
-StateNotifierProvider<ThemeNotifier, ThemeMode>((ref) {
-  return ThemeNotifier();
-});
+final themeProvider = NotifierProvider<ThemeNotifier, ThemeMode>(
+  ThemeNotifier.new,
+);
 
-class ThemeNotifier extends StateNotifier<ThemeMode> {
-  ThemeNotifier() : super(ThemeMode.light);
-
-  void toggleTheme() {
-    state = state == ThemeMode.light
-        ? ThemeMode.dark
-        : ThemeMode.light;
+class ThemeNotifier extends Notifier<ThemeMode> {
+  @override
+  ThemeMode build() {
+    final saved = StorageService.loadThemeMode();
+    return switch (saved) {
+      'dark' => ThemeMode.dark,
+      'system' => ThemeMode.system,
+      _ => ThemeMode.light,
+    };
   }
 
-  void setLight() => state = ThemeMode.light;
-  void setDark() => state = ThemeMode.dark;
+  void toggleTheme() {
+    if (state == ThemeMode.dark) {
+      setLight();
+    } else {
+      setDark();
+    }
+  }
+
+  void setLight() {
+    state = ThemeMode.light;
+    StorageService.saveThemeMode('light');
+  }
+
+  void setDark() {
+    state = ThemeMode.dark;
+    StorageService.saveThemeMode('dark');
+  }
+
+  void setSystem() {
+    state = ThemeMode.system;
+    StorageService.saveThemeMode('system');
+  }
 }

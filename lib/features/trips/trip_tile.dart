@@ -1,225 +1,373 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
+import '../../core/colors.dart';
+import '../../models/ride_type.dart';
 import '../../models/trip_model.dart';
-
 import '../../provider/trip_provider.dart';
+import '../../widgets/animated_fare.dart';
 import '../../widgets/driver_tracker.dart';
 import '../../widgets/ride_status_chip.dart';
 import '../booking/live_booking_screen.dart';
-import '../trips/add_trip_screen.dart';
-
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import '../../models/trip_model.dart';
-import '../../provider/trip_provider.dart';
-import '../../widgets/ride_status_chip.dart';
-import '../booking/live_booking_screen.dart';
-import '../trips/add_trip_screen.dart';
+import 'add_trip_screen.dart';
 
 class TripTile extends ConsumerWidget {
   final Trip trip;
   final int index;
+  final ValueChanged<Trip>? onRebook;
 
-  TripTile({super.key, required this.trip, required this.index});
-
-  static const Color themeColor = Colors.blue;
+  const TripTile({
+    super.key,
+    required this.trip,
+    required this.index,
+    this.onRebook,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-
-    final Map<RideStatus, Color> statusColors = {RideStatus.requested: Colors.grey, RideStatus.driverAssigned: Colors.orange, RideStatus.started: Colors.blue, RideStatus.completed: Colors.green};
-
-    final isActive = trip.status != RideStatus.completed;
-    final shadowColor = isActive
-        ? statusColors[trip.status]!.withOpacity(0.3)
-        : isDark
-        ? Colors.white.withOpacity(0.05)
-        : Colors.black.withOpacity(0.05);
-
-    final cardColor = isDark ? Colors.grey[800]! : Colors.white;
-    final locationBoxColor = isDark ? Colors.grey[700]! : Colors.grey.shade200;
-    final textColor = isDark ? Colors.white70 : Colors.black54;
-    final progress = switch (trip.status) {
-      RideStatus.requested => 0.2,
-      RideStatus.driverAssigned => 0.5,
-      RideStatus.started => 0.85,
-      RideStatus.completed => 1.0,
-      _ => 0,
-    };
+    final isActive = trip.status.isActive;
 
     return Dismissible(
       key: ValueKey(trip.id),
       direction: DismissDirection.endToStart,
-      background: _deleteBackground(),
-      onDismissed: (_) {
-        ref.read(tripProvider.notifier).deleteTrip(trip.id);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Trip deleted'),
-            action: SnackBarAction(
-              label: 'UNDO',
-              onPressed: () {
-                ref.read(tripProvider.notifier).addTrip(trip);
-              },
-            ),
-          ),
-        );
-      },
-      child: TweenAnimationBuilder<double>(
-        duration: Duration(milliseconds: 300 + index * 70),
-        tween: Tween(begin: 0, end: 1),
-        curve: Curves.easeOut,
-        builder: (_, val, child) => Transform.scale(scale: val, child: child),
-        child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 12, horizontal: 1),
-          decoration: BoxDecoration(
-            color: cardColor,
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: [BoxShadow(color: shadowColor, blurRadius: isActive ? 24 : 16, offset: const Offset(0, 8))],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(children: [_locationBox(trip.pickup, Icons.my_location, locationBoxColor, textColor), _arrowIcon(isDark), _locationBox(trip.drop, Icons.location_on, locationBoxColor, textColor)]),
-              ),
-
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _animatedFare(trip.fare),
-                    RideStatusChip(status: trip.status),
-                  ],
-                ),
-              ),
-
-               if (isActive)
-                Padding(
-                  padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  child: DriverTracker(progress: progress.toDouble()),
-                ),
-              const SizedBox(height: 12),
-              Divider(color: isDark ? Colors.grey.shade700 : Colors.grey.shade300, height: 1),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Row(
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.access_time, size: 16, color: isDark ? Colors.white54 : Colors.grey),
-                        const SizedBox(width: 6),
-                        Text(_formatTime(trip.dateTime), style: TextStyle(color: textColor)),
-                      ],
-                    ),
-                    const Spacer(),
-
-                    if (trip.status != RideStatus.completed)
-                      _actionButton(
-                        icon: Icons.edit,
-                        color: themeColor,
-                        onTap: () {
-                          Navigator.push(context, MaterialPageRoute(builder: (_) => AddTripScreen(editTrip: trip)));
-                        },
-                      ),
-                    const SizedBox(width: 16),
-                    _actionButton(
-                      icon: Icons.delete_outline,
-                      color: Colors.redAccent,
-                      onTap: () {
-                        ref.read(tripProvider.notifier).deleteTrip(trip.id);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+      background: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 22),
+        decoration: BoxDecoration(
+          color: AppColors.danger,
+          borderRadius: BorderRadius.circular(20),
         ),
-      ),
-    );
-  }
-
-  final Map<RideStatus, Color> statusColors = {RideStatus.requested: Colors.grey, RideStatus.driverAssigned: Colors.orange, RideStatus.started: Colors.blue, RideStatus.completed: Colors.green};
-
-  Widget _deleteBackground() {
-    return Container(
-      alignment: Alignment.centerRight,
-      padding: const EdgeInsets.only(right: 24),
-      decoration: BoxDecoration(color: Colors.redAccent, borderRadius: BorderRadius.circular(24)),
-      child: const Icon(Icons.delete, color: Colors.white, size: 28),
-    );
-  }
-
-  Widget _locationBox(String text, IconData icon, Color bgColor, Color textColor) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(10)),
-        child: Row(
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            Icon(icon, size: 18, color: textColor),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontWeight: FontWeight.w600, color: textColor),
+            Icon(Icons.delete_outline_rounded, color: Colors.white),
+            SizedBox(width: 6),
+            Text(
+              'Delete',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _arrowIcon(bool isDark) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 8),
-      padding: const EdgeInsets.all(6),
-      decoration: BoxDecoration(shape: BoxShape.circle, color: isDark ? Colors.grey[700] : Colors.white),
-      child: Icon(Icons.arrow_forward, size: 18, color: isDark ? Colors.white54 : Colors.grey),
-    );
-  }
-  Widget _animatedFare(double fare) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: fare),
-      duration: const Duration(milliseconds: 800),
-      builder: (_, value, __) => Text(
-        '₹${value.toInt()}',
-        style: const TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.bold,
+      onDismissed: (_) {
+        final deleted = trip;
+        ref.read(tripProvider.notifier).deleteTrip(deleted.id);
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('Deleted "${deleted.drop}" ride'),
+              action: SnackBarAction(
+                label: 'UNDO',
+                textColor: AppColors.primaryLight,
+                onPressed: () {
+                  ref.read(tripProvider.notifier).restoreTrip(deleted);
+                },
+              ),
+            ),
+          );
+      },
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Material(
+          color: isDark ? AppColors.cardDark : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => LiveBookingScreen(tripId: trip.id),
+                ),
+              );
+            },
+            child: Container(
+              padding: const EdgeInsets.all(15),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: isActive
+                      ? trip.status.color.withValues(alpha: 0.5)
+                      : (isDark
+                          ? AppColors.borderDark
+                          : AppColors.borderLight),
+                  width: isActive ? 1.4 : 1,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                          color: trip.rideType.color
+                              .withValues(alpha: isDark ? 0.22 : 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          trip.rideType.icon,
+                          size: 20,
+                          color: trip.rideType.color,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              trip.rideType.title,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                            Text(
+                              DateFormat('dd MMM • hh:mm a')
+                                  .format(trip.dateTime),
+                              style: theme.textTheme.bodySmall
+                                  ?.copyWith(fontSize: 11.5),
+                            ),
+                          ],
+                        ),
+                      ),
+                      RideStatusChip(status: trip.status, compact: true),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: const BoxDecoration(
+                                color: AppColors.success,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            Container(
+                              width: 1.5,
+                              height: 18,
+                              margin: const EdgeInsets.symmetric(vertical: 3),
+                              color: isDark
+                                  ? AppColors.borderDark
+                                  : AppColors.borderLight,
+                            ),
+                            const Icon(
+                              Icons.location_on_rounded,
+                              size: 12,
+                              color: AppColors.danger,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              trip.pickup,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                            const SizedBox(height: 9),
+                            Text(
+                              trip.drop,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          AnimatedFare(
+                            amount: trip.fare,
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: trip.status == RideStatus.cancelled
+                                  ? theme.textTheme.bodySmall?.color
+                                  : null,
+                              decoration: trip.status == RideStatus.cancelled
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                            ),
+                          ),
+                          if (trip.discount > 0)
+                            Text(
+                              'Saved ₹${trip.discount.toInt()}',
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.success,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  if (isActive) ...[
+                    const SizedBox(height: 12),
+                    DriverTracker(
+                      progress: trip.status.progress,
+                      rideType: trip.rideType,
+                      status: trip.status,
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Divider(
+                    height: 1,
+                    color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      _metaTag(
+                        Icons.straighten_rounded,
+                        '${trip.distanceKm.toStringAsFixed(1)} km',
+                        theme,
+                      ),
+                      const SizedBox(width: 10),
+                      _metaTag(
+                        trip.paymentMethod.icon,
+                        trip.paymentMethod.label,
+                        theme,
+                      ),
+                      if (trip.rating != null) ...[
+                        const SizedBox(width: 10),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.star_rounded,
+                                size: 13, color: AppColors.accent),
+                            const SizedBox(width: 2),
+                            Text(
+                              '${trip.rating}',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      const Spacer(),
+                      if (onRebook != null)
+                        _smallIconBtn(
+                          tooltip: 'Rebook',
+                          icon: Icons.replay_rounded,
+                          color: AppColors.primary,
+                          onTap: () => onRebook!(trip),
+                        ),
+                      if (trip.status != RideStatus.completed &&
+                          trip.status != RideStatus.cancelled)
+                        _smallIconBtn(
+                          tooltip: 'Edit',
+                          icon: Icons.edit_outlined,
+                          color: AppColors.secondary,
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => AddTripScreen(editTrip: trip),
+                              ),
+                            );
+                          },
+                        ),
+                      _smallIconBtn(
+                        tooltip: 'Delete',
+                        icon: Icons.delete_outline_rounded,
+                        color: AppColors.danger,
+                        onTap: () {
+                          final deleted = trip;
+                          ref.read(tripProvider.notifier).deleteTrip(trip.id);
+                          ScaffoldMessenger.of(context)
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(
+                              SnackBar(
+                                content:
+                                    Text('Deleted "${deleted.drop}" ride'),
+                                action: SnackBarAction(
+                                  label: 'UNDO',
+                                  textColor: AppColors.primaryLight,
+                                  onPressed: () {
+                                    ref
+                                        .read(tripProvider.notifier)
+                                        .restoreTrip(deleted);
+                                  },
+                                ),
+                              ),
+                            );
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
   }
-  Widget _fareChip(double fare, Color textColor) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: fare),
-      duration: const Duration(milliseconds: 800),
-      builder: (_, value, __) => Text(
-        '₹${value.toInt()}',
-        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: textColor),
-      ),
+
+  Widget _metaTag(IconData icon, String label, ThemeData theme) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 13, color: theme.textTheme.bodySmall?.color),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
     );
   }
 
-  Widget _actionButton({required IconData icon, required Color color, required VoidCallback onTap}) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Icon(icon, size: 18, color: color),
+  Widget _smallIconBtn({
+    required String tooltip,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return IconButton(
+      tooltip: tooltip,
+      visualDensity: VisualDensity.compact,
+      padding: const EdgeInsets.all(6),
+      constraints: const BoxConstraints(),
+      icon: Icon(icon, size: 18, color: color),
+      onPressed: onTap,
     );
   }
-
-  String _formatTime(DateTime dt) => '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
 }
